@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Spin Sight — Number Challenge</title>
+<style>
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    color:#e8ecff;background:#000;overflow:hidden;
+    user-select:none;-webkit-user-select:none;touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .app{height:100%;display:flex;flex-direction:column;align-items:center;}
+  header{
+    width:100%;max-width:900px;padding:12px 18px 2px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:18px;}
+  .brand i{
+    width:24px;height:24px;border-radius:50%;display:inline-block;
+    background:conic-gradient(#6c7cff,#22d3ee,#a855f7,#6c7cff);
+  }
+  .info{color:#8b95c4;font-size:12px;}
+  .info b{color:#22d3ee;font-weight:600;}
+  .hud{width:100%;max-width:900px;padding:4px 18px 8px;display:flex;justify-content:center;}
+  .card{border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px 24px;text-align:center;}
+  .card small{display:block;color:#8b95c4;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;}
+  .card b{font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:1px;}
+  .boardWrap{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;padding:4px;}
+  #board{width:min(94vw,62vh,620px);aspect-ratio:1/1;display:block;cursor:pointer;}
+  footer{padding:8px 18px 14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+  button{
+    font:inherit;cursor:pointer;color:#e8ecff;background:#141a38;
+    border:1px solid rgba(255,255,255,.18);padding:9px 16px;border-radius:10px;
+  }
+  button:hover{background:#1e2650;}
+  .overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.86);padding:20px;}
+  .overlay.hidden{display:none;}
+  .panel{width:min(94vw,460px);text-align:center;background:#0d1130;border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:26px 22px;max-height:94vh;overflow:auto;}
+  .panel h1{margin:0 0 6px;font-size:27px;}
+  .panel p{margin:0 0 14px;color:#a7b0da;font-size:13px;line-height:1.5;}
+  .groupTitle{color:#8b95c4;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin:12px 0 6px;}
+  .levels{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;}
+  .diffs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;}
+  .level{padding:11px 0;border-radius:10px;font-size:15px;font-weight:700;background:#141a38;border:1px solid rgba(255,255,255,.14);}
+  .level.sel{background:#4453d6;border-color:#9fb0ff;}
+  .start{width:100%;padding:13px;border:none;border-radius:11px;font-size:16px;font-weight:700;color:#06122a;background:#6c7cff;margin-top:16px;}
+  .start:hover{background:#8090ff;}
+  .hint{margin-top:12px;font-size:11px;color:#8b95c4;line-height:1.5;}
+  .resultBig{font-size:42px;font-weight:800;color:#22d3ee;margin:6px 0;}
+  @media (max-width:420px){.levels{grid-template-columns:repeat(3,1fr);} .card b{font-size:24px;}}
+  @media (max-width:360px){
+    header{padding:8px 12px 0;}
+    .brand{font-size:15px;} .brand i{width:20px;height:20px;}
+    .info{font-size:11px;}
+    .hud{padding:2px 12px 4px;}
+    .card{padding:4px 18px;} .card small{font-size:9px;} .card b{font-size:21px;}
+    .boardWrap{padding:2px;}
+    footer{padding:6px 12px 10px;gap:7px;}
+    button{padding:8px 12px;font-size:14px;}
+    .overlay{padding:10px;}
+    .panel{padding:18px 14px;}
+    .panel h1{font-size:23px;}
+    .panel p{font-size:12px;margin-bottom:10px;}
+    .groupTitle{margin:8px 0 4px;}
+    .level{padding:9px 0;font-size:14px;}
+    .start{padding:11px;margin-top:12px;}
+    .hint{font-size:10px;line-height:1.4;}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="brand"><i></i><span>Spin Sight</span></div>
+    <div class="info"><b id="diffLabel">Easy</b> &nbsp;·&nbsp; Level <b id="levelLabel">40</b></div>
+  </header>
+  <div class="hud"><div class="card"><small>Stopwatch</small><b id="time">0:00.0</b></div></div>
+  <div class="boardWrap"><canvas id="board"></canvas></div>
+  <footer>
+    <button id="restart">↻ New random wheel</button>
+    <button id="change">Change settings</button>
+  </footer>
+</div>
+
+<div class="overlay" id="overlay"><div class="panel" id="panel"></div></div>
+
+<script>
+/* ---------- constants ---------- */
+const LEVELS = [20,40,60,80,100];
+const SPEEDS = [0.34,0.26,0.20,0.16,0.12,0.09,0.06];
+const FLIP_DUR = 2.4;
+const CHANGE_FADE_DUR = 0.9;
+const MED_DIR_MIN = 30, HARD_DIR_MIN = 15;
+const MED_NUM_MIN = 20, HARD_NUM_MIN = 10;
+const SEPARATION = 3;
+const TAU = Math.PI*2;
+
+/* ---------- dom / canvas ---------- */
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d', {alpha:false});
+const overlay = document.getElementById('overlay');
+const panel = document.getElementById('panel');
+const timeEl = document.getElementById('time');
+const diffLabel = document.getElementById('diffLabel');
+const levelLabel = document.getElementById('levelLabel');
+
+let level = 40;
+let difficulty = 'easy';
+let nums = [], rings = [];
+let next = 1, found = 0, elapsed = 0, clock = 0;
+let running = false, lastFrame = 0, raf = 0;
+let size = 0, cx = 0, cy = 0, maxR = 0;
+let bubbleR = 17, fontSize = 13, spacing = 38, dashLen = 12;
+let nextDirChange = 0, nextNumChange = 0;
+let numMovers = [], numSwapAt = 0, numSwapApplied = true;
+let wrongMark = null;
+let lastTimeStr = '';
+let spriteCache = {}, bgCanvas = null, introStart = 0;
+let ringFracs = [];
+
+/* ---------- canvas sizing (cached, no layout reads in loop) ---------- */
+function measure(){
+  size = Math.max(1, Math.round(canvas.getBoundingClientRect().width));
+  canvas.width = size; canvas.height = size;
+  cx = size/2; cy = size/2; maxR = size*0.46;
+  bubbleR = Math.max(9, Math.min(17, Math.round(size*0.03)));
+  fontSize = Math.max(9, Math.min(13, Math.round(size*0.023)));
+  spacing = bubbleR*2+4;
+  dashLen = Math.max(5, Math.round(size*0.02));
+  const minStep = (bubbleR*2+3)/maxR;
+  const nRings = Math.max(4, Math.min(7, Math.floor(0.74/minStep)+1));
+  ringFracs = Array.from({length:nRings},(_,i)=>0.16+i*(0.74/(nRings-1)));
+  spriteCache = {};
+  bgCanvas = document.createElement('canvas');
+  bgCanvas.width = bgCanvas.height = size;
+  const g = bgCanvas.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0,0,size,size);
+  const grad = g.createRadialGradient(cx,cy,0,cx,cy,size*0.7);
+  grad.addColorStop(0,'#0a1030'); grad.addColorStop(1,'#000');
+  g.fillStyle = grad; g.fillRect(0,0,size,size);
+}
+addEventListener('resize', measure);
+
+/* pre-rendered number bubbles: one tiny canvas per value, reused every frame */
+function getSprite(value){
+  let s = spriteCache[value];
+  if(s) return s;
+  const pad = 3, d = Math.ceil(bubbleR*2+pad*2);
+  s = document.createElement('canvas'); s.width = s.height = d;
+  const g = s.getContext('2d'), mid = d/2;
+  g.beginPath(); g.arc(mid,mid,bubbleR,0,TAU);
+  g.fillStyle='#121834'; g.fill();
+  g.strokeStyle='#9fb0ff'; g.lineWidth=1.5; g.stroke();
+  g.font='bold '+fontSize+'px Segoe UI, sans-serif';
+  g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='#fff'; g.fillText(value,mid,mid);
+  spriteCache[value] = s;
+  return s;
+}
+
+/* ---------- per-ring capacity: how many numbers fit at this size ---------- */
+function ringCapacity(r){ return Math.max(2, Math.floor((TAU*r.frac*maxR)/spacing)); }
+
+function desiredCounts(total){
+  const caps = rings.map(ringCapacity);
+  const totalW = ringFracs.reduce((a,b)=>a+b,0);
+  const counts = rings.map((r,i)=>Math.min(caps[i], Math.max(2, Math.round(total*r.frac/totalW))));
+  let diff = total - counts.reduce((a,b)=>a+b,0);
+  const order = rings.map((_,i)=>i).sort((a,b)=>caps[b]-caps[a]);
+  let k=0, guard=0;
+  while(diff>0 && guard++<10000){
+    const i=order[k++%order.length];
+    if(counts[i]<caps[i]){ counts[i]++; diff--; }
+  }
+  while(diff>0 && guard++<10000){ counts[order[k++%order.length]]++; diff--; }
+  const small = rings.map((_,i)=>i).sort((a,b)=>counts[a]-counts[b]);
+  k=0;
+  while(diff<0 && guard++<10000){
+    const i=small[k++%small.length];
+    if(counts[i]>2){ counts[i]--; diff++; }
+  }
+  return counts;
+}
+
+/* ---------- build ---------- */
+function buildWheel(){
+  measure();
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,size,size);
+  nums=[]; rings=[]; numMovers=[]; numSwapApplied=true; wrongMark=null;
+  clock=0; elapsed=0; next=1; found=0; lastTimeStr=''; introStart=0; lastFrame=0;
+  timeEl.textContent='0:00.0';
+  diffLabel.textContent = difficulty[0].toUpperCase()+difficulty.slice(1);
+  levelLabel.textContent = level;
+
+  rings = ringFracs.map((frac,ri)=>({
+    frac,
+    angle: Math.random()*TAU,
+    speed: SPEEDS[ri] * (ri%2 ? -1 : 1),
+    fromSpeed:0, toSpeed:0, flipProgress:0, flipping:false, alpha:1
+  }));
+  const counts = desiredCounts(level);
+  nextDirChange = (difficulty==='medium'?MED_DIR_MIN:HARD_DIR_MIN) + Math.random()*(difficulty==='medium'?12:6);
+  nextNumChange = (difficulty==='medium'?MED_NUM_MIN:HARD_NUM_MIN) + Math.random()*(difficulty==='medium'?10:6);
+
+  const values = Array.from({length:level},(_,k)=>k+1);
+  for(let k=values.length-1;k>0;k--){const j=(Math.random()*(k+1))|0;const t=values[k];values[k]=values[j];values[j]=t;}
+
+  let vi=0;
+  rings.forEach((ring,ri)=>{
+    const c=counts[ri];
+    for(let k=0;k<c && vi<values.length;k++){
+      const ang=(k/c)*TAU;
+      addNum(values[vi++],ring,ang);
+    }
+  });
+  while(vi<values.length) addNum(values[vi++],rings[rings.length-1],Math.random()*TAU);
+}
+
+function addNum(value,ring,ang){
+  nums.push({value,ring,ang,x:cx,y:cy,found:false,fadeStart:-1,changeFadeStart:-1});
+}
+
+/* ---------- difficulty behaviour ---------- */
+function startFlip(r){
+  r.fromSpeed = r.speed;
+  r.toSpeed = -r.speed;
+  r.flipProgress = 0;
+  r.flipping = true;
+}
+
+/* only a few numbers move: up to 4 in medium, up to 10 in hard */
+function pickNumbers(max, orderly){
+  let pool = nums.filter(n=>!n.found && n.changeFadeStart<0);
+  if(orderly) pool.sort((a,b)=>a.value-b.value);
+  else for(let i=pool.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;const t=pool[i];pool[i]=pool[j];pool[j]=t;}
+  const movers = pool.slice(0,Math.min(max,pool.length));
+  for(const n of movers) n.changeFadeStart=clock;
+  return movers;
+}
+
+/* swap spots at the invisible midpoint; swapping angles with rings keeps spacing even */
+function applyNumSwap(){
+  for(let i=0;i+1<numMovers.length;i+=2){
+    const a=numMovers[i], b=numMovers[i+1];
+    if(a.ring===b.ring) continue;
+    const tr=a.ring, ta=a.ang;
+    a.ring=b.ring; a.ang=b.ang;
+    b.ring=tr; b.ang=ta;
+  }
+}
+
+/* ---------- loop: ring motion, eased reversals, gentle pulses, fades ---------- */
+function tick(ts){
+  if(!lastFrame) lastFrame=ts;
+  if(ts-lastFrame < 16){ raf=requestAnimationFrame(tick); return; }
+  const dt = Math.min((ts-lastFrame)/1000, 0.1); lastFrame=ts;
+  clock += dt;
+
+  const isMed = difficulty==='medium', isHard = difficulty==='hard';
+
+  if((isMed||isHard) && clock>=nextDirChange){
+    for(const r of rings) if(!r.flipping) startFlip(r);
+    nextDirChange = clock + (isMed?MED_DIR_MIN:HARD_DIR_MIN) + Math.random()*(isMed?12:6);
+    nextNumChange = Math.max(nextNumChange, clock + FLIP_DUR + SEPARATION);
+  }
+  if((isMed||isHard) && clock>=nextNumChange && !rings.some(r=>r.flipping)){
+    numMovers = pickNumbers(isMed?4:10, isHard);
+    numSwapApplied = false;
+    numSwapAt = clock + CHANGE_FADE_DUR/2;
+    nextNumChange = clock + (isMed?MED_NUM_MIN:HARD_NUM_MIN) + Math.random()*(isMed?10:6);
+    nextDirChange = Math.max(nextDirChange, clock + CHANGE_FADE_DUR + SEPARATION);
+  }
+  if(!numSwapApplied && clock>=numSwapAt){ applyNumSwap(); numSwapApplied=true; }
+
+  for(const r of rings){
+    if(r.flipping){
+      r.flipProgress += dt/FLIP_DUR;
+      if(r.flipProgress >= 1){
+        r.flipProgress = 1; r.flipping = false; r.speed = r.toSpeed;
+      }else r.speed = r.fromSpeed*Math.cos(Math.PI*r.flipProgress);
+    }
+    r.alpha = 1;
+    r.angle += r.speed*dt;
+  }
+
+  ctx.drawImage(bgCanvas,0,0);
+
+  for(let i=0;i<rings.length;i++){
+    const r=rings[i];
+    ctx.globalAlpha = r.alpha*(0.85+0.15*Math.sin(clock*1.5+i*0.8));
+    ctx.lineWidth=1; ctx.strokeStyle='rgba(150,180,255,.18)';
+    ctx.beginPath(); ctx.arc(cx,cy,r.frac*maxR,0,TAU); ctx.stroke();
+  }
+
+  const dashGap = Math.max(4,Math.round(dashLen*0.8));
+  for(let i=0;i<rings.length;i++){
+    const r=rings[i];
+    ctx.globalAlpha = r.alpha*(0.85+0.15*Math.sin(clock*1.5+i*0.8));
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(r.angle);
+    ctx.setLineDash([dashLen,dashGap]);
+    ctx.lineWidth=5; ctx.strokeStyle='rgba(120,160,255,.12)';
+    ctx.beginPath(); ctx.arc(0,0,r.frac*maxR,0,TAU); ctx.stroke();
+    ctx.lineWidth=2; ctx.strokeStyle='rgba(180,210,255,.55)';
+    ctx.beginPath(); ctx.arc(0,0,r.frac*maxR,0,TAU); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.setLineDash([]); ctx.globalAlpha=1;
+
+  const ip = Math.min(1,(clock-introStart)/0.8);
+  const intro = ip*ip*(3-2*ip);
+  for(const n of nums){
+    if(n.found && (n.fadeStart<0 || clock-n.fadeStart>=0.35)) continue;
+    const a=n.ring.angle+n.ang, rad=n.ring.frac*maxR;
+    n.x=cx+Math.cos(a)*rad; n.y=cy+Math.sin(a)*rad;
+    let alpha=n.ring.alpha*intro, scale=1;
+    if(n.changeFadeStart>=0){
+      const p=(clock-n.changeFadeStart)/CHANGE_FADE_DUR;
+      if(p>=1) n.changeFadeStart=-1;
+      else{
+        const q=p<0.5 ? p*2 : (p-0.5)*2, e=q*q*(3-2*q);
+        alpha *= p<0.5 ? 1-e : e;
+      }
+    }
+    if(n.found){ const p=(clock-n.fadeStart)/0.35, e=p*p*(3-2*p); alpha*=1-e; scale=1-0.5*e; }
+    ctx.globalAlpha=alpha;
+    const s=getSprite(n.value), w=s.width*scale, h=s.height*scale;
+    ctx.drawImage(s,n.x-w/2,n.y-h/2,w,h);
+  }
+  ctx.globalAlpha=1;
+
+  if(wrongMark && clock>=wrongMark.until) wrongMark=null;
+  if(wrongMark){
+    const n=nums.find(x=>x.value===wrongMark.value && x.fadeStart<0);
+    if(n){ ctx.beginPath(); ctx.arc(n.x,n.y,bubbleR+3,0,TAU); ctx.strokeStyle='#ff5a7a'; ctx.lineWidth=2; ctx.stroke(); }
+  }
+
+  if(running){
+    elapsed += dt;
+    const m = Math.floor(elapsed/60);
+    const sec = Math.floor(elapsed%60);
+    const t = Math.floor((elapsed%1)*10);
+    const str = m+':'+String(sec).padStart(2,'0')+'.'+t;
+    if(str!==lastTimeStr){ timeEl.textContent=str; lastTimeStr=str; }
+  }
+
+  raf = requestAnimationFrame(tick);
+}
+
+/* ---------- input ---------- */
+canvas.addEventListener('pointerdown', e=>{
+  if(!running) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX-rect.left)*(size/rect.width);
+  const y = (e.clientY-rect.top)*(size/rect.height);
+  let hit=null, best=1e9;
+  for(const n of nums){
+    if(n.found) continue;
+    const dx=n.x-x, dy=n.y-y, d=dx*dx+dy*dy;
+    const tapR=bubbleR+6;
+    if(d<=tapR*tapR && d<best){ best=d; hit=n; }
+  }
+  if(!hit) return;
+  if(hit.value===next){
+    hit.found=true; hit.fadeStart=clock; found++; next++;
+    if(found>=level) finish();
+  }else{
+    wrongMark={value:hit.value,until:clock+0.15};
+  }
+});
+
+function finish(){
+  running=false;
+  const m=Math.floor(elapsed/60);
+  const sec=Math.floor(elapsed%60);
+  const t=Math.floor((elapsed%1)*10);
+  const str=m+':'+String(sec).padStart(2,'0')+'.'+t;
+  panel.innerHTML=`
+    <h1>Complete!</h1>
+    <div class="resultBig">${str}</div>
+    <p>All ${level} numbers found in order.</p>
+    <button class="start" id="again">New random wheel</button>
+    <button id="menu" style="width:100%;margin-top:10px;">Change settings</button>`;
+  document.getElementById('again').onclick=startNew;
+  document.getElementById('menu').onclick=()=>{buildMenu();overlay.classList.remove('hidden');};
+  overlay.classList.remove('hidden');
+}
+
+/* ---------- menu ---------- */
+function startNew(){ buildWheel(); running=true; overlay.classList.add('hidden'); }
+
+function buildMenu(){
+  panel.innerHTML=`
+    <h1>Spin Sight</h1>
+    <p>Find numbers <b>1 → N</b> in order while the rings keep spinning.<br>A brand-new random wheel is generated every time.</p>
+    <div class="groupTitle">Difficulty</div>
+    <div class="diffs">
+      <button class="level diff ${difficulty==='easy'?'sel':''}" data-d="easy">Easy</button>
+      <button class="level diff ${difficulty==='medium'?'sel':''}" data-d="medium">Medium</button>
+      <button class="level diff ${difficulty==='hard'?'sel':''}" data-d="hard">Hard</button>
+    </div>
+    <div class="groupTitle">How many numbers</div>
+    <div class="levels">${LEVELS.map(l=>`<button class="level lv ${l===level?'sel':''}" data-l="${l}">${l}</button>`).join('')}</div>
+    <button class="start" id="start">Start challenge</button>
+    <div class="hint">
+      <b>Easy:</b> rings spin steadily.<br>
+      <b>Medium:</b> after at least 30s rings flip direction; after at least 20s up to 4 numbers fade and swap spots.<br>
+      <b>Hard:</b> after at least 15s rings flip direction; after at least 10s up to 10 numbers fade and swap in order.<br>
+      The two changes never happen together.
+    </div>`;
+  panel.querySelectorAll('.diff').forEach(b=>b.onclick=()=>{
+    difficulty=b.dataset.d;
+    panel.querySelectorAll('.diff').forEach(x=>x.classList.remove('sel'));
+    b.classList.add('sel');
+  });
+  panel.querySelectorAll('.lv').forEach(b=>b.onclick=()=>{
+    level=+b.dataset.l;
+    panel.querySelectorAll('.lv').forEach(x=>x.classList.remove('sel'));
+    b.classList.add('sel');
+  });
+  document.getElementById('start').onclick=startNew;
+}
+
+document.getElementById('restart').onclick=startNew;
+document.getElementById('change').onclick=()=>{running=false;buildMenu();overlay.classList.remove('hidden');};
+
+buildMenu();
+buildWheel();
+raf=requestAnimationFrame(tick);
+</script>
+</body>
+</html>
